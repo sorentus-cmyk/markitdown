@@ -4,6 +4,7 @@
 """
 import os
 
+import anthropic
 import streamlit as st
 
 from config import Settings
@@ -28,7 +29,9 @@ with st.sidebar:
         max_steps = st.slider("팀장이 일을 시키는 최대 횟수", 1, 15, defaults.max_steps)
 
 settings = Settings(
-    anthropic_api_key=anthropic_key, gemini_api_key=gemini_key, openai_api_key=openai_key,
+    # 복사할 때 딸려 온 앞뒤 공백·줄바꿈을 지웁니다 (인증 오류의 흔한 원인)
+    anthropic_api_key=anthropic_key.strip(), gemini_api_key=gemini_key.strip(),
+    openai_api_key=openai_key.strip(),
     claude_model=claude_model, gemini_model=gemini_model, openai_image_model=image_model,
     max_steps=max_steps,
 )
@@ -46,6 +49,8 @@ if st.button("🚀 시작", type="primary", disabled=not task.strip()):
     if missing := settings.missing_keys():
         st.error(f"API 키가 없습니다: {', '.join(missing)}")
         st.stop()
+    if not settings.anthropic_api_key.startswith("sk-ant-api"):
+        st.warning("Claude 키가 'sk-ant-api'로 시작하지 않아요. console.anthropic.com 에서 만든 API 키인지 확인하세요.")
 
     images = []
     with st.status("팀이 일하는 중…", expanded=True) as status:
@@ -72,6 +77,15 @@ if st.button("🚀 시작", type="primary", disabled=not task.strip()):
                 elif ev["type"] == "final":
                     final = ev
             status.update(label="완료!", state="complete", expanded=False)
+        except anthropic.AuthenticationError:
+            status.update(label="Claude 키 인증 실패", state="error")
+            st.error(
+                "Claude API 키가 거부됐어요(401). 확인할 것:\n"
+                "1) console.anthropic.com → API Keys 에서 만든 키인지 (claude.ai 구독과 별개예요)\n"
+                "2) 'sk-ant-api03-…' 전체를 빠짐없이 복사했는지\n"
+                "3) 키를 삭제(비활성화)하지 않았는지 — 애매하면 새 키를 만들어 넣어 보세요"
+            )
+            st.stop()
         except Exception as e:  # noqa: BLE001
             status.update(label="오류가 났어요", state="error")
             st.exception(e)
